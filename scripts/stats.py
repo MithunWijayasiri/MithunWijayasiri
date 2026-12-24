@@ -2,6 +2,7 @@
 
 import json
 import os
+import random
 import urllib.request
 from collections import Counter
 from datetime import datetime, timezone
@@ -22,7 +23,7 @@ query($login: String!) {
     contributionsCollection {
       contributionCalendar {
         totalContributions
-        weeks { contributionDays { contributionCount } }
+        weeks { contributionDays { date weekday contributionLevel } }
       }
     }
     repositories(first: 100, ownerAffiliations: OWNER, privacy: PUBLIC) {
@@ -41,16 +42,22 @@ query($login: String!) {
 
 THEMES = {
     "light": dict(
-        bg="#b9e6d3", card="#ffffff", ink="#12352c", muted="#4b6a61", track="#dcefe7",
-        hill_back="#8ed0b4", hill_front="#2f8f6b", legs="#1c1414",
+        bg="#b9e6d3", ink="#12352c", muted="#33594e", track="#dcefe7", tile="#12352c", logo="#c9f5e2",
+        levels=["#d6f1e5", "#93d3b8", "#55b08b", "#2b8562", "#125640"],
         languages=["#ff4f87", "#12352c", "#ffc93d", "#2f8f6b", "#b7c9c2"],
     ),
     "dark": dict(
-        bg="#12382f", card="#1d5144", ink="#f1fbf6", muted="#a9d3c4", track="#2f6b5b",
-        hill_back="#2a6654", hill_front="#3f9c78", legs="#0b1a15",
+        bg="#12382f", ink="#f1fbf6", muted="#a9d3c4", track="#2f6b5b", tile="#e4fbf1", logo="#12382f",
+        levels=["#1b4b3f", "#2a6b56", "#3c9674", "#5cc498", "#a8f0cf"],
         languages=["#ff6f9c", "#f1fbf6", "#ffc93d", "#57b98f", "#7fa598"],
     ),
 }
+LEVELS = ["NONE", "FIRST_QUARTILE", "SECOND_QUARTILE", "THIRD_QUARTILE", "FOURTH_QUARTILE"]
+
+LEFT, WIDTH = 40, 720
+GRID_TOP = 276
+# Each path is drawn in a 24x24 box; a logo with two paths has its back shape first.
+LOGOS = json.loads((ROOT / "scripts" / "logos.json").read_text(encoding="utf-8"))
 
 FONT = TTFont(ROOT / "scripts" / "Fredoka.ttf")
 CMAP = FONT.getBestCmap()
@@ -102,103 +109,108 @@ def text(glyphs, value, size, x, y, fill, align_right=False):
     return f'<path fill="{fill}" d="{pen.getCommands()}"/>'
 
 
-def smooth(values, radius):
-    for _ in range(2):
-        windows = [values[max(0, i - radius) : i + radius + 1] for i in range(len(values))]
-        values = [sum(window) / len(window) for window in windows]
-    return values
-
-
-def curve(points):
-    path = f"M{points[0][0]:.1f} {points[0][1]:.1f}"
-    for i in range(len(points) - 1):
-        before, start, end = points[max(0, i - 1)], points[i], points[i + 1]
-        after = points[min(len(points) - 1, i + 2)]
-        path += (
-            f"C{start[0] + (end[0] - before[0]) / 6:.1f} {start[1] + (end[1] - before[1]) / 6:.1f}"
-            f" {end[0] - (after[0] - start[0]) / 6:.1f} {end[1] - (after[1] - start[1]) / 6:.1f}"
-            f" {end[0]:.1f} {end[1]:.1f}"
-        )
-    return path
-
-
-def ridge(values, base, height):
-    peak = max(values)
-    step = 720 / (len(values) - 1)
-    return curve([(40 + i * step, base - height * value / peak) for i, value in enumerate(values)])
-
-
-def ladybird(legs):
-    return (
-        f'<path d="M-9 0l-3-5M0 0v-5M9 0l3-5" stroke="{legs}" stroke-width="2.5" stroke-linecap="round"/>'
-        f'<path d="M12-4a6 6 0 0 1 11-3v4H12z" fill="{legs}"/>'
-        f'<path d="M20-9l5-5" stroke="{legs}" stroke-width="1.8" stroke-linecap="round"/>'
-        '<path d="M-15-3a15 14 0 0 1 30 0z" fill="#e23b2e"/>'
-        '<g fill="#1c1414"><circle cx="-6" cy="-8" r="2.4"/><circle cx="4" cy="-11" r="2.4"/>'
-        '<circle cx="7" cy="-6" r="2.2"/></g>'
-    )
-
-
 def language_bar(shares, theme):
     parts = [
-        f'<rect x="71" y="256" width="658" height="26" rx="13" fill="{theme["track"]}"'
+        f'<rect x="41" y="169" width="718" height="28" rx="14" fill="{theme["track"]}"'
         f' stroke="{theme["ink"]}" stroke-width="2.5"/><g clip-path="url(#bar)">'
     ]
-    x = 76
+    x = 46
     for (_, share), color in zip(shares, theme["languages"]):
-        parts.append(f'<rect x="{x:.1f}" y="261" width="{share * 648 + 0.5:.1f}" height="16" fill="{color}"/>')
-        x += share * 648
+        parts.append(f'<rect x="{x:.1f}" y="174" width="{share * 708 + 0.5:.1f}" height="18" fill="{color}"/>')
+        x += share * 708
     parts.append("</g>")
 
     labels = [f"{name} {share:.0%}" for name, share in shares]
-    dots = 22 * len(labels)
-    size = min(20, 20 * (656 - dots - 60) / sum(text_width(BODY, label, 20) for label in labels))
-    widths = [text_width(BODY, label, size) + 22 for label in labels]
-    gap = (656 - sum(widths)) / (len(labels) - 1)
-    x = 72
+    dots = 24 * len(labels)
+    size = min(22, 22 * (WIDTH - dots - 64) / sum(text_width(BODY, label, 22) for label in labels))
+    widths = [text_width(BODY, label, size) + 24 for label in labels]
+    gap = (WIDTH - sum(widths)) / (len(labels) - 1)
+    x = LEFT
     for label, width, color in zip(labels, widths, theme["languages"]):
-        parts.append(f'<circle cx="{x + 7:.1f}" cy="306" r="7" fill="{color}"/>')
-        parts.append(text(BODY, label, size, x + 22, 313, theme["ink"]))
+        parts.append(f'<circle cx="{x + 8:.1f}" cy="223" r="7.5" fill="{color}"/>')
+        parts.append(text(BODY, label, size, x + 24, 230, theme["ink"]))
         x += width + gap
+    return "".join(parts)
+
+
+def place_tools(columns, today):
+    """Picks a new 2x2 block of days for each tool every day, spread evenly across the year."""
+    shuffle = random.Random(today.toordinal())
+    names = list(LOGOS)
+    shuffle.shuffle(names)
+    zone = columns / len(names)
+    places, row = [], -2
+    for i, name in enumerate(names):
+        column = int(i * zone + shuffle.uniform(0.15, 0.85) * (zone - 2))
+        row = shuffle.choice([r for r in range(6) if abs(r - row) >= 2])
+        places.append((name, column, row))
+    return places
+
+
+def activity_grid(weeks, theme, today):
+    pitch = WIDTH / (len(weeks) - 0.16)
+    cell = pitch * 0.84
+    places = place_tools(len(weeks), today)
+    covered = {(c + i, r + j) for _, c, r in places for i in (0, 1) for j in (0, 1)}
+
+    parts = []
+    month, label_x = weeks[0]["contributionDays"][0]["date"][:7], -99
+    for column, week in enumerate(weeks):
+        x = LEFT + column * pitch
+        date = week["contributionDays"][0]["date"]
+        if date[:7] != month:
+            month = date[:7]
+            if x - label_x > 34 and x < 735:
+                parts.append(text(BODY, f"{datetime.fromisoformat(date):%b}", 16, x, GRID_TOP - 10, theme["muted"]))
+                label_x = x
+        for day in week["contributionDays"]:
+            if (column, day["weekday"]) not in covered:
+                parts.append(
+                    f'<rect x="{x:.1f}" y="{GRID_TOP + day["weekday"] * pitch:.1f}" width="{cell:.1f}"'
+                    f' height="{cell:.1f}" rx="2.4" fill="{theme["levels"][LEVELS.index(day["contributionLevel"])]}"/>'
+                )
+
+    side = pitch + cell
+    for i, (name, column, row) in enumerate(places):
+        x, y = LEFT + column * pitch + side / 2, GRID_TOP + row * pitch + side / 2
+        *back, front = LOGOS[name]
+        parts.append(
+            f'<g transform="translate({x:.1f} {y:.1f})"><g class="pop" style="animation-delay:{i * 1.5}s">'
+            f'<rect x="{-side / 2:.1f}" y="{-side / 2:.1f}" width="{side:.1f}" height="{side:.1f}" rx="5" fill="{theme["tile"]}"/>'
+            f'<g transform="scale({side * 0.74 / 24:.3f}) translate(-12 -12)" fill="{theme["logo"]}">'
+            + "".join(f'<path opacity=".6" d="{path}"/>' for path in back)
+            + f'<path d="{front}"/></g></g></g>'
+        )
     return "".join(parts)
 
 
 def draw(user, theme):
     calendar = user["contributionsCollection"]["contributionCalendar"]
     repos = user["repositories"]["nodes"]
-    weeks = [sum(day["contributionCount"] for day in week["contributionDays"]) for week in calendar["weeks"]]
-    front_values = smooth(weeks, 1)
-    front = ridge(front_values, 440, 66)
-    back = ridge(smooth(front_values, 4), 424, 53)
     today = datetime.now(timezone.utc)
 
     numbers = [
-        (72, calendar["totalContributions"], "contributions in a year"),
-        (336, user["pullRequests"]["totalCount"], "pull requests merged"),
-        (600, sum(repo["stargazerCount"] for repo in repos), "stars"),
+        (40, calendar["totalContributions"], "contributions in a year"),
+        (330, user["pullRequests"]["totalCount"], "pull requests merged"),
+        (620, sum(repo["stargazerCount"] for repo in repos), "stars"),
     ]
     stats = "".join(
-        text(BOLD, f"{value:,}", 56, x, 206, theme["ink"]) + text(BODY, label, 21, x, 236, theme["muted"])
+        text(BOLD, f"{value:,}", 54, x, 124, theme["ink"]) + text(BODY, label, 20, x, 150, theme["muted"])
         for x, value, label in numbers
     )
     return (
-        '<svg xmlns="http://www.w3.org/2000/svg" width="800" height="480" viewBox="0 0 800 480"><style>'
-        f'.walk{{offset-path:path("{front}");offset-rotate:auto;offset-distance:62%;animation:walk 80s linear infinite}}'
-        "@keyframes walk{0%{offset-distance:1%;opacity:0}2%{opacity:1}98%{opacity:1}100%{offset-distance:99%;opacity:0}}"
-        "@media (prefers-reduced-motion:reduce){.walk{animation:none}}</style>"
-        '<defs><clipPath id="card"><rect x="40" y="88" width="720" height="356" rx="18"/></clipPath>'
-        '<clipPath id="bar"><rect x="76" y="261" width="648" height="16" rx="8"/></clipPath></defs>'
-        f'<rect width="800" height="480" rx="18" fill="{theme["bg"]}"/>'
-        f'<rect x="40" y="88" width="720" height="356" rx="18" fill="{theme["card"]}"/>'
-        f'<path d="M40 144H760" stroke="{theme["track"]}" stroke-width="2"/>'
+        '<svg xmlns="http://www.w3.org/2000/svg" width="800" height="403" viewBox="0 0 800 403"><style>'
+        ".pop{animation:pop 12s cubic-bezier(.37,0,.63,1) infinite}"
+        "@keyframes pop{0%,8%,to{transform:none}4%{transform:scale(1.28) rotate(-6deg)}}"
+        "@media (prefers-reduced-motion:reduce){.pop{animation:none}}</style>"
+        '<defs><clipPath id="bar"><rect x="46" y="174" width="708" height="18" rx="9"/></clipPath></defs>'
+        f'<rect width="800" height="403" rx="18" fill="{theme["bg"]}"/>'
         + text(BOLD, "This one has 0 bugs. I checked.", 34, 40, 54, theme["ink"])
-        + text(BODY, "GitHub stats", 24, 72, 126, theme["muted"])
-        + text(BODY, f"Updated {today.day} {today:%b %Y}", 24, 728, 126, theme["muted"], align_right=True)
+        + text(BODY, f"Updated {today.day} {today:%b %Y}", 20, 760, 52, theme["muted"], align_right=True)
         + stats
         + language_bar(language_shares(repos), theme)
-        + f'<g clip-path="url(#card)"><path d="{back}V460H40z" fill="{theme["hill_back"]}"/>'
-        f'<path d="{front}V460H40z" fill="{theme["hill_front"]}"/>'
-        f'<g class="walk">{ladybird(theme["legs"])}</g></g></svg>\n'
+        + activity_grid(calendar["weeks"], theme, today)
+        + "</svg>\n"
     )
 
 
