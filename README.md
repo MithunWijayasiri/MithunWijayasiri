@@ -8,7 +8,7 @@
 <picture><source media="(prefers-color-scheme: dark)" srcset="assets/answers-dark.svg"><img src="assets/answers-light.svg" width="800" align="top" alt="The same profile card with the five bugs circled."></picture>
 
 1. No clock has ever said 25:61.
-2. The profile picture is upside down.
+2. My name isn't "undefined".
 3. Sri Lanka is missing an "a".
 4. The coffee has gone past full.
 5. The button text doesn't fit the button.
