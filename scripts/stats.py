@@ -44,12 +44,12 @@ THEMES = {
     "light": dict(
         bg="#b9e6d3", ink="#12352c", muted="#33594e", track="#dcefe7", tile="#12352c", logo="#c9f5e2",
         levels=["#d6f1e5", "#93d3b8", "#55b08b", "#2b8562", "#125640"],
-        languages=["#ff4f87", "#12352c", "#ffc93d", "#2f8f6b", "#b7c9c2"],
+        languages=["#6cbcf0", "#12352c", "#ffc93d", "#2f8f6b", "#b7c9c2"],
     ),
     "dark": dict(
         bg="#12382f", ink="#f1fbf6", muted="#a9d3c4", track="#2f6b5b", tile="#e4fbf1", logo="#12382f",
         levels=["#1b4b3f", "#2a6b56", "#3c9674", "#5cc498", "#a8f0cf"],
-        languages=["#ff6f9c", "#f1fbf6", "#ffc93d", "#57b98f", "#7fa598"],
+        languages=["#8accf7", "#f1fbf6", "#ffc93d", "#57b98f", "#7fa598"],
     ),
 }
 LEVELS = ["NONE", "FIRST_QUARTILE", "SECOND_QUARTILE", "THIRD_QUARTILE", "FOURTH_QUARTILE"]
