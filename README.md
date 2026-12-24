@@ -1,4 +1,4 @@
-<picture><source media="(prefers-color-scheme: dark)" srcset="assets/card-dark.svg"><img src="assets/card-light.svg" width="800" align="top" alt="A profile card for Mithun, QA engineer at Corzent, with five deliberate bugs hidden in it."></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset="assets/card-dark.svg"><img src="assets/card-light.svg" width="800" align="top" alt="A profile card with five bugs to find. The top bar says: Welcome back, undefined. The clock says 25:61. Below a photo of Mithun, it says: Mithun, QA engineer at Corzent, Colombo, Sri Lnka. A coffee level bar runs past the end of its track. A button says: Let's collaborate, with the text spilling out of the button."></picture>
 
 <details>
 <summary><b>Show me the answers</b></summary>
